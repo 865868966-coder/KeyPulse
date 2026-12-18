@@ -17,6 +17,24 @@ internal static class Tests {
     [DllImport("user32.dll",SetLastError=true)] static extern uint GetRegisteredRawInputDevices([Out]Registration[] entries,ref uint count,uint size);
     [DllImport("user32.dll")] static extern int GetMenuItemCount(IntPtr hMenu);
     [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern int GetMenuString(IntPtr hMenu,uint pos,StringBuilder text,int length,uint flags);
+    static void CheckCardMenu(Host host,System.Windows.Controls.Border panel) {
+        host.View.Activate();
+        for(int pass=0;pass<2;pass++) {
+            panel.RaiseEvent(new System.Windows.Input.MouseButtonEventArgs(
+                System.Windows.Input.Mouse.PrimaryDevice,Environment.TickCount,System.Windows.Input.MouseButton.Right)
+                {RoutedEvent=UIElement.MouseRightButtonUpEvent});
+            Pump(400);
+            var popup=System.Windows.Input.Mouse.Captured as System.Windows.Controls.ContextMenu;
+            Assert(host.MenuOpen && popup!=null && popup.PlacementTarget==host.View,
+                "card menu stays open with mouse capture after right-click "+pass);
+            var toggle=(System.Windows.Controls.MenuItem)popup.Items[1];
+            Assert(toggle.Header.ToString().Contains("✓")==(pass==0),"card menu reflects selected setting "+pass);
+            toggle.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.MenuItem.ClickEvent));
+            popup.IsOpen=false;
+            Pump(150);
+            Assert(!host.MenuOpen && System.Windows.Input.Mouse.Captured!=popup,"card menu releases capture "+pass);
+        }
+    }
     static void CheckTray(Host host) {
         var native=host.TrayOptions;
         var caption=new StringBuilder(80);
@@ -218,6 +236,7 @@ internal static class Tests {
                 var frame=(System.Windows.Controls.Grid)host.View.Content;
                 var panel=(System.Windows.Controls.Border)frame.Children[0];
                 Assert(host.View.IsVisible && Math.Abs(panel.ActualWidth-240)<1 && Math.Abs(panel.ActualHeight-136)<1,"shown 240x136 client");
+                CheckCardMenu(host,panel);
                 var idle=Process.GetCurrentProcess();
                 TimeSpan baseline=idle.TotalProcessorTime;
                 var timer=Stopwatch.StartNew(); Pump(5500);timer.Stop();idle.Refresh();

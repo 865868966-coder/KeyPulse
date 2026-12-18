@@ -2,12 +2,10 @@ using System;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
-using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
-using System.Windows.Interop;
 using System.Windows.Media;
 using System.Windows.Threading;
 using Forms=System.Windows.Forms;
@@ -38,7 +36,6 @@ internal sealed partial class Host:IDisposable {
     string error;
     DateTime nextSave=DateTime.MinValue, nextRetry;
     const string RunKey=@"Software\Microsoft\Windows\CurrentVersion\Run";
-    [DllImport("user32.dll")] static extern bool SetForegroundWindow(IntPtr hwnd);
     public Host(Application application,string dir,bool testing) {
         test=testing; app=application; folder=dir;
         Directory.CreateDirectory(folder);
@@ -200,8 +197,9 @@ internal sealed partial class Host:IDisposable {
     void ShowMenu() {
         if(menu!=null && menu.IsOpen) return;
         BuildMenu();
+        // Let WPF keep the owner active. Activating the popup HWND breaks menu capture.
+        menu.PlacementTarget=card;
         menu.Placement=PlacementMode.MousePoint;
-        menu.Opened+=(s,e)=>{var src=PresentationSource.FromVisual(menu) as HwndSource;if(src!=null) SetForegroundWindow(src.Handle);};
         menu.IsOpen=true;
     }
     void BuildMenu() {
