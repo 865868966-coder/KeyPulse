@@ -15,7 +15,7 @@ using Microsoft.Win32;
 [assembly:System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
 [assembly:System.Reflection.AssemblyTitle("KeyPulse")]
 [assembly:System.Reflection.AssemblyDescription("KeyPulse 桌面键鼠统计")]
-[assembly:System.Reflection.AssemblyVersion("1.2.1.0")]
+[assembly:System.Reflection.AssemblyVersion("1.2.2.0")]
 namespace KeyPulse {
 internal sealed partial class Host:IDisposable {
     readonly Application app;
@@ -27,6 +27,7 @@ internal sealed partial class Host:IDisposable {
     readonly Input input;
     readonly Card card;
     readonly Forms.NotifyIcon tray;
+    readonly Forms.ContextMenu trayMenu;
     readonly System.Drawing.Icon logo;
     readonly DispatcherTimer tick;
     readonly bool test;
@@ -59,8 +60,10 @@ internal sealed partial class Host:IDisposable {
         Theme(prefs.Theme); Place(false);
         input=new Input((m,k)=>{if(!test) {meter.Hit(DateTime.Now,m,k);needsPaint=true;}});
         logo=System.Drawing.Icon.ExtractAssociatedIcon(Forms.Application.ExecutablePath);
-        tray=new Forms.NotifyIcon {Text="KeyPulse",Icon=logo};
-        tray.MouseClick+=(s,e)=>{if(e.Button==Forms.MouseButtons.Right) ShowMenu();else if(e.Button==Forms.MouseButtons.Left) ShowCard();};
+        // NotifyIcon handles right-click natively, even while the WPF card is hidden.
+        trayMenu=new Forms.ContextMenu(new[]{new Forms.MenuItem("退出 KeyPulse",(s,e)=>RequestExit())});
+        tray=new Forms.NotifyIcon {Text="KeyPulse",Icon=logo,ContextMenu=trayMenu};
+        tray.MouseClick+=TrayClick;
         if(!test) {
             tray.Visible=true;
             try { Startup(prefs.Start); } catch(Exception ex) {prefs.Start=false;Warn("无法设置登录启动",ex);}
@@ -183,6 +186,17 @@ internal sealed partial class Host:IDisposable {
     }
     void Line() {menu.Items.Add(new Separator{Background=Paint.B(card.Highlight),Height=1,Margin=new Thickness(6,4,6,4)});}
     string Mark(bool val,string str) {return (val?"✓   ":"　  ")+str;}
+    void TrayClick(object sender, Forms.MouseEventArgs e) {
+        if(!quitting && e.Button==Forms.MouseButtons.Left) ShowCard();
+    }
+    void RequestExit() {
+        if(quitting) return;
+        try { Flush(); }
+        catch(Exception ex) { Warn("统计尚未保存，程序仍在运行。请检查数据目录后重试。",ex); return; }
+        quitting=true;
+        tray.Visible=false;
+        app.Shutdown();
+    }
     void ShowMenu() {
         if(menu!=null && menu.IsOpen) return;
         BuildMenu();
@@ -205,19 +219,22 @@ internal sealed partial class Host:IDisposable {
         Item(Mark(prefs.Top,"始终置顶"),()=>{card.Topmost=prefs.Top=!prefs.Top;SavePrefs();card.SendBehindWork();});
         Item(Mark(prefs.Start,"登录时启动"),()=>{Startup(!prefs.Start);prefs.Start=!prefs.Start;SavePrefs();});
         Item("重置窗口位置",()=>{Place(true);Remember();ShowCard();});
-        Line(); Item("退出 KeyPulse",()=>{Flush();quitting=true;app.Shutdown();});
+        Line(); Item("退出 KeyPulse",RequestExit);
     }
     public void Dispose() {
         quitting=true; tick.Stop();if(updateTimer!=null) updateTimer.Stop();
         SystemEvents.UserPreferenceChanged-=Preference; SystemEvents.PowerModeChanged-=Power;
         SystemEvents.SessionSwitch-=Session;SystemEvents.DisplaySettingsChanged-=Displays;
-        tray.Visible=false;tray.Dispose();logo.Dispose();input.Dispose();
+        tray.Visible=false;tray.MouseClick-=TrayClick;tray.ContextMenu=null;
+        tray.Dispose();trayMenu.Dispose();logo.Dispose();input.Dispose();
         try {Flush();} finally {db.Dispose();}
     }
 #if TEST
     internal Card View { get {return card;} }
     internal void DemoPause() {prefs.Pause=!prefs.Pause; Listen();SavePrefs();}
-    internal void DemoMenu() {ShowMenu();}
+    internal Forms.ContextMenu TrayOptions {get{return tray.ContextMenu;}}
+    internal bool Exiting {get{return quitting;}}
+    internal void TestTrayClick(Forms.MouseButtons button) {TrayClick(tray,new Forms.MouseEventArgs(button,1,0,0,0));}
     internal void DemoTheme() {Theme("Dark");}
     internal void DemoHit() {meter.Hit(DateTime.Now,7,9);needsPaint=true;}
 #endif

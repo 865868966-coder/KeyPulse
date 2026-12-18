@@ -165,7 +165,8 @@ internal sealed class Card : Window {
         pop.Template=(ControlTemplate)XamlReader.Parse(@"<ControlTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' TargetType='ContextMenu'><Border Background='{TemplateBinding Background}' CornerRadius='13' Padding='6' BorderThickness='1' BorderBrush='#28888888'><StackPanel IsItemsHost='True'/></Border></ControlTemplate>");
         var style=new Style(typeof(MenuItem));
         style.Setters.Add(new Setter(MenuItem.TemplateProperty,XamlReader.Parse(@"<ControlTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' TargetType='MenuItem'><Border x:Name='Box' xmlns:x='http://schemas.microsoft.com/winfx/2006/xaml' Padding='12,5' CornerRadius='7' Background='Transparent'><ContentPresenter ContentSource='Header'/></Border><ControlTemplate.Triggers><Trigger Property='IsHighlighted' Value='True'><Setter TargetName='Box' Property='Background' Value='"+Highlight+@"'/></Trigger></ControlTemplate.Triggers></ControlTemplate>")));
-        pop.ItemContainerStyle=style;
+        // Only menu items use this template. Separators retain their own style.
+        pop.Resources.Add(typeof(MenuItem),style);
         return pop;
     }
 }

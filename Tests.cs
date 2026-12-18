@@ -15,6 +15,21 @@ namespace KeyPulse {
 internal static class Tests {
     [StructLayout(LayoutKind.Sequential)] struct Registration { public ushort Page,Usage;public uint Flags;public IntPtr Target; }
     [DllImport("user32.dll",SetLastError=true)] static extern uint GetRegisteredRawInputDevices([Out]Registration[] entries,ref uint count,uint size);
+    [DllImport("user32.dll")] static extern int GetMenuItemCount(IntPtr hMenu);
+    [DllImport("user32.dll",CharSet=CharSet.Unicode)] static extern int GetMenuString(IntPtr hMenu,uint pos,StringBuilder text,int length,uint flags);
+    static void CheckTray(Host host) {
+        var native=host.TrayOptions;
+        var caption=new StringBuilder(80);
+        Assert(native!=null && GetMenuItemCount(native.Handle)==1,"one native tray command");
+        Assert(GetMenuString(native.Handle,0,caption,caption.Capacity,0x400)>0 && caption.ToString()=="退出 KeyPulse","native exit label");
+        for(int i=0;i<8;i++) host.TestTrayClick(System.Windows.Forms.MouseButtons.Right);
+        Assert(!host.View.IsVisible && !host.MenuOpen && !host.Exiting && host.UpdateDialog==null,"tray right-click never opens the WPF menu or restores a hidden card");
+        host.TestTrayClick(System.Windows.Forms.MouseButtons.Left);
+        Assert(host.View.IsVisible && !host.MenuOpen,"left-click restores the card");
+        host.TestTrayClick(System.Windows.Forms.MouseButtons.Right);
+        Assert(host.View.IsVisible && !host.MenuOpen && !host.Exiting,"right-click does not toggle visible card");
+        host.View.Hide();
+    }
     static bool Listening() {
         uint size=(uint)Marshal.SizeOf(typeof(Registration)),n=0;
         GetRegisteredRawInputDevices(null,ref n,size);
@@ -188,12 +203,15 @@ internal static class Tests {
             using(var host=new Host(app,dir,true)){
                 Assert(!host.View.Topmost && Listening(),"input registration without pinning");
                 foreach(bool dark in new[]{false,true})foreach(double z in new[]{1,1.25,1.5,2})Render(host.View,dir,dark,z);
-                var context=host.View.Popup();
-                var option=new System.Windows.Controls.MenuItem{Header="登录时启动"};
-                context.Items.Add(option);context.ApplyTemplate();
+                var context=host.Options;
+                var option=(System.Windows.Controls.MenuItem)context.Items[0];
+                context.ApplyTemplate();
                 context.Measure(new Size(480,650));context.Arrange(new Rect(new Point(0,0),context.DesiredSize));
                 option.ApplyTemplate();
-                Assert(context.Template!=null&&option.ActualWidth>0,"WPF menu item layout");
+                Assert(context.Template!=null&&option.ActualWidth>0,"full WPF menu layout");
+                Assert(context.Items.OfType<System.Windows.Controls.Separator>().Count()>=4 &&
+                    context.Items.OfType<System.Windows.Controls.MenuItem>().All(m=>m.ActualWidth>0 && m.Style!=null),"all menu items render alongside separators");
+                Assert(((System.Windows.Controls.MenuItem)context.Items[context.Items.Count-1]).Header.ToString()=="退出 KeyPulse","full card menu retains exit");
                 host.DemoTheme();
                 host.View.Topmost=false;host.View.Left=-30000;host.View.Top=-30000;
                 host.View.Show();Pump(350);
@@ -228,6 +246,7 @@ internal static class Tests {
                 hide.RaiseEvent(new System.Windows.Input.MouseButtonEventArgs(System.Windows.Input.Mouse.PrimaryDevice,Environment.TickCount,System.Windows.Input.MouseButton.Left){RoutedEvent=UIElement.MouseLeftButtonUpEvent});
                 Assert(!host.View.IsVisible && Listening(),"minus hides without stopping");
                 host.View.Show(); Pump(100);Assert(host.View.IsVisible&&!host.View.Topmost,"restore stays unpinned");host.View.Hide();
+                CheckTray(host);
                 host.View.Left=112;host.View.Top=118;host.View.Position();
                 Assert(Listening()&&!host.View.IsVisible,"hidden background sink for both devices");
                 host.DemoPause();Assert(!Listening(),"pause unregisters both devices");host.DemoHit();
@@ -235,12 +254,18 @@ internal static class Tests {
                 var p=Process.GetCurrentProcess();TimeSpan start=p.TotalProcessorTime;
                 var sw=Stopwatch.StartNew(); Pump(5200);sw.Stop();p.Refresh();
                 Console.WriteLine("Hidden idle CPU = {0:F3}% ({1} logical CPUs)",100*(p.TotalProcessorTime-start).TotalSeconds/sw.Elapsed.TotalSeconds/Environment.ProcessorCount,Environment.ProcessorCount);
+                host.DemoHit();
+                host.TrayOptions.MenuItems[0].PerformClick();
+                Assert(host.Exiting,"tray exit triggers application shutdown");
+                using(var verify=new Store(Path.Combine(dir,"Activity.sqlite"))) {
+                    Assert(new Meter(verify,DateTime.Now,true).Day.Sum==32,"exit flushes pending counts before disposal");
+                }
             }
             Assert(!Listening(),"shutdown releases input registrations");
             var set=Settings.Read(Path.Combine(dir,"Settings.xml"));
             Assert(set.Theme=="Dark" && !set.Pause && set.Left==112 && set.TopY==118,"theme, pause and position persist");
             using(var db=new Store(Path.Combine(dir,"Activity.sqlite"))) {
-                var meter=new Meter(db,DateTime.Now,true); Assert(meter.Day.Sum==16,"hidden count, paused ignored, saved on exit");
+                var meter=new Meter(db,DateTime.Now,true); Assert(meter.Day.Sum==32,"hidden count, paused ignored, saved on exit");
             }
             app.Shutdown();
             Console.WriteLine("PASS "+passed);return 0;
