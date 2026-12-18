@@ -1,0 +1,167 @@
+using System;
+using System.IO;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Threading;
+using System.Diagnostics;
+using System.Windows;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using System.Collections.Generic;
+namespace KeyPulse {
+internal static class Tests {
+    [StructLayout(LayoutKind.Sequential)] struct Registration { public ushort Page,Usage;public uint Flags;public IntPtr Target; }
+    [DllImport("user32.dll",SetLastError=true)] static extern uint GetRegisteredRawInputDevices([Out]Registration[] entries,ref uint count,uint size);
+    static bool Listening() {
+        uint size=(uint)Marshal.SizeOf(typeof(Registration)),n=0;
+        GetRegisteredRawInputDevices(null,ref n,size);
+        if(n==0) return false;
+        var list=new Registration[n];
+        if(GetRegisteredRawInputDevices(list,ref n,size)==uint.MaxValue) throw new InvalidOperationException("Raw Input query failed");
+        return list.Count(x=>x.Page==1 && (x.Usage==2||x.Usage==6) && (x.Flags&0x100)!=0 && x.Target!=IntPtr.Zero)==2;
+    }
+    static int passed;
+    static void Assert(bool ok,string s){if(!ok) throw new Exception(s); Console.WriteLine("OK "+s);passed++;}
+    static void Packets() {
+        var dec=new Decoder();int m=0,k=0;
+        Action<int,int> hit=(a,b)=>{m+=a;k+=b;};
+        foreach(ushort x in new ushort[]{1,2,1,2,4,16,64,256,1024,2048,0,0xAA}) dec.Decode(new Packet{Buttons=x},hit);
+        Assert(m==6 && k==0,"double, right, middle, sides, release, wheel and movement");
+        Action<int,int> key=(code,flags)=>dec.Decode(new Packet{Type=1,Scan=(ushort)code,Flags=(ushort)flags},hit);
+        key(29,0);key(46,0);key(46,0);key(46,1);key(29,1);
+        Assert(k==2,"Ctrl+C and hold");
+        key(29,0);key(42,0);key(31,0);key(31,0);
+        Assert(k==5,"Ctrl+Shift+S");
+        key(29,2);key(29,2);key(29,3);key(29,2);
+        Assert(k==7,"left and right modifier");
+        dec.Remove(IntPtr.Zero);key(29,0);key(0xff,0);Assert(k==8,"device removal and invalid scan");
+        Assert(Marshal.SizeOf(typeof(Packet))==48 && Marshal.OffsetOf(typeof(Packet),"Buttons").ToInt32()==28,"x64 packet layout");
+    }
+    static void TimeTests(string dir) {
+        string path=Path.Combine(dir,"clock.sqlite");
+        var now=new DateTime(2026,12,17,23,59,59,500);
+        using(var store=new Store(path)) {
+            var meter=new Meter(store,now,true);
+            meter.Hit(now,3,5);
+            meter.Hit(now.AddSeconds(1),7,11);
+            Assert(meter.Day.Sum==18 && meter.Series(now.AddSeconds(1))[58]==8,"midnight reset and rolling trend");
+            meter.Switch(now.AddSeconds(1.5),false);meter.Hit(now.AddSeconds(4),8,11);
+            meter.Switch(now.AddMinutes(25),true);meter.Pulse(now.AddHours(2));
+            Assert(meter.Day.Sum==18 && meter.Series(now.AddHours(2)).Sum()==0,"pause and sleep");
+            meter.Save();meter.Save();
+            long ms=0;
+            store.Read(now.Date,now.AddDays(1),1,(d,c)=>ms+=c.Ms);
+            Assert(ms==1500,"split coverage at midnight without phantom time");
+        }
+        using(var store=new Store(path)) {
+            var meter=new Meter(store,now.AddSeconds(1),true);
+            Assert(meter.Day.Sum==18 && meter.Series(now.AddSeconds(1)).Sum()==26,"restart and idempotent flush");
+            long cols=0;
+            store.Query("SELECT count(*),0,0,0 FROM pragma_table_info('minutes') WHERE name IN ('minute','mouse','keys','ms')",(n,a,b,c)=>cols=n);
+            Assert(cols==4,"aggregate schema");
+        }
+    }
+    static void ReportTests(string dir) {
+        var m=new DateTime(2026,12,14);
+        var friday=m.AddDays(4).AddHours(17);
+        var pref=new Settings{First=m};
+        using(var db=new Store(Path.Combine(dir,"demo.sqlite"))) {
+            var rows=new Dictionary<long,Count>();
+            for(int w=-1;w<=0;w++)for(int day=0;day<5;day++)for(int h=8;h<=18;h++)for(int i=0;i<60;i++){
+                int a=h==10?10:1+(h+day)%4,b=h==15?17:2+(h*day+2)%6;
+                rows[Clock.Id(m.AddDays(day+7*w).AddHours(h).AddMinutes(i))]=new Count{Ms=60000,Mouse=a*(2+w),Keys=b*(2+w)};
+            }
+            rows[Clock.Id(m.AddDays(5))]=new Count{Mouse=111111,Keys=999999,Ms=60000};
+            db.Write(rows);
+            var report=new Reports(db,dir);
+            int notes=0;long snap=0;
+            Action<DateTime> run=t=>report.Due(t,pref,()=>pref.Save(Path.Combine(dir,"config.xml")),(f,n)=>{notes++;snap=n;});
+            run(friday.AddSeconds(-1));Assert(notes==0,"16:59:59 no report");
+            run(friday);run(friday.AddMinutes(30));
+            string path=Path.Combine(dir,"KeyPulse-2026-12-14.html");
+            string html=File.ReadAllText(path);
+            Assert(notes==1&&html.Contains("17:00")&&html.Contains(Clock.N(snap)),"Friday snapshot once");
+            pref=Settings.Read(Path.Combine(dir,"config.xml"));run(friday.AddHours(2));
+            Assert(notes==1,"no repeat after restart");
+            run(m.AddDays(5));run(m.AddDays(6));
+            var week=new WeekData(db,m,m.AddDays(5));
+            string full=File.ReadAllText(path);
+            Assert(full!=html&&full.Contains(Clock.N(week.Total.Sum))&&notes==1&&week.Total.Sum==56640&&week.Total.Mouse==20760&&week.Total.Keys==35880&&week.Total.Sum>snap,"midnight replaces snapshot, excludes weekends");
+            Assert(week.Peak(c=>c.Mouse)==10 && week.Peak(c=>c.Keys)==15 && week.Peak(c=>c.Sum)==15,"peak hours");
+            Assert(full.Contains("+100.0%") && full.Split(new[]{"class='cell'"},StringSplitOptions.None).Length==121,"weekly comparison and 120 heatmap cells");
+            Assert(File.ReadAllText(report.History(m.AddDays(6),m)).Contains("111,111"),"weekend history");
+            pref=new Settings{First=m};notes=0;run(m.AddDays(7));run(m.AddDays(8));
+            Assert(notes==1&&snap==week.Total.Sum,"offline catchup only once");
+            long total;report.Write(m.AddDays(7),m.AddDays(8),true,out total);
+            Assert(total==0&&File.ReadAllText(Path.Combine(dir,"本周预览.html")).Contains("暂无可比数据"),"no history and missing coverage");
+        }
+    }
+    static void Render(Card card,string dir,bool dark,double zoom) {
+        card.SetTheme(dark);
+        var trend=Enumerable.Range(0,60).Select(i=>(long)(Math.Abs(Math.Sin(i*.22))*30+Math.Abs(Math.Sin(i*.7))*17+i%9*3)).ToArray();
+        card.Update(new Count{Mouse=3286,Keys=12580},trend);
+        var el=(FrameworkElement)card.Content;
+        el.Measure(new Size(264,160));el.Arrange(new Rect(0,0,264,160));el.UpdateLayout();
+        var bitmap=new RenderTargetBitmap((int)(264*zoom),(int)(160*zoom),96*zoom,96*zoom,PixelFormats.Pbgra32);
+        var container=(System.Windows.Controls.Grid)el;
+        container.Background=Paint.B(dark?"#282834":"#E4E6EE");
+        bitmap.Render(el);container.Background=null;var encoder=new PngBitmapEncoder();encoder.Frames.Add(BitmapFrame.Create(bitmap));
+        using(var f=File.Create(Path.Combine(dir,(dark?"dark":"light")+((int)(zoom*100))+".png"))) encoder.Save(f);
+    }
+    static void Pump(int ms) {
+        var frame=new DispatcherFrame();
+        var t=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(ms)};
+        t.Tick+=(s,e)=>{t.Stop();frame.Continue=false;}; t.Start(); Dispatcher.PushFrame(frame);
+    }
+    [STAThread] public static int Main(string[] args) {
+        try{
+            string dir=Path.Combine(args[0],"checks-"+DateTime.Now.ToString("yyyyMMddHHmmssfff"));Directory.CreateDirectory(dir);
+            Console.WriteLine(dir);
+            Packets();TimeTests(dir);ReportTests(dir);
+            var app=new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};
+            using(var host=new Host(app,dir,true)){
+                Assert(!host.View.Topmost && Listening(),"input registration without pinning");
+                foreach(bool dark in new[]{false,true})foreach(double z in new[]{1,1.25,1.5,2})Render(host.View,dir,dark,z);
+                var context=host.View.Popup();
+                var option=new System.Windows.Controls.MenuItem{Header="登录时启动"};
+                context.Items.Add(option);context.ApplyTemplate();
+                context.Measure(new Size(480,650));context.Arrange(new Rect(new Point(0,0),context.DesiredSize));
+                option.ApplyTemplate();
+                Assert(context.Template!=null&&option.ActualWidth>0,"WPF menu item layout");
+                host.DemoTheme();
+                host.View.Topmost=false;host.View.Left=-30000;host.View.Top=-30000;
+                host.View.Show();Pump(350);
+                var frame=(System.Windows.Controls.Grid)host.View.Content;
+                var panel=(System.Windows.Controls.Border)frame.Children[0];
+                Assert(host.View.IsVisible && Math.Abs(panel.ActualWidth-240)<1 && Math.Abs(panel.ActualHeight-136)<1,"shown 240x136 client");
+                var idle=Process.GetCurrentProcess();
+                TimeSpan baseline=idle.TotalProcessorTime;
+                var timer=Stopwatch.StartNew(); Pump(5500);timer.Stop();idle.Refresh();
+                Console.WriteLine("Offscreen shown CPU = {0:F3}% ({1} logical CPUs)",100*(idle.TotalProcessorTime-baseline).TotalSeconds/timer.Elapsed.TotalSeconds/Environment.ProcessorCount,Environment.ProcessorCount);
+                var surface=(System.Windows.Controls.Canvas)panel.Child;
+                var controls=surface.Children.OfType<System.Windows.Controls.Canvas>().Single();
+                var hide=controls.Children.OfType<System.Windows.Controls.Border>().Single(x=>x.ToolTip.ToString().StartsWith("隐藏"));
+                hide.RaiseEvent(new System.Windows.Input.MouseButtonEventArgs(System.Windows.Input.Mouse.PrimaryDevice,Environment.TickCount,System.Windows.Input.MouseButton.Left){RoutedEvent=UIElement.MouseLeftButtonUpEvent});
+                Assert(!host.View.IsVisible && Listening(),"minus hides without stopping");
+                host.View.Show(); Pump(100);Assert(host.View.IsVisible&&!host.View.Topmost,"restore stays unpinned");host.View.Hide();
+                host.View.Left=112;host.View.Top=118;host.View.Position();
+                Assert(Listening()&&!host.View.IsVisible,"hidden background sink for both devices");
+                host.DemoPause();Assert(!Listening(),"pause unregisters both devices");host.DemoHit();
+                host.DemoPause();Assert(Listening(),"resume re-registers keyboard and mouse");host.DemoHit();Pump(500);
+                var p=Process.GetCurrentProcess();TimeSpan start=p.TotalProcessorTime;
+                var sw=Stopwatch.StartNew(); Pump(5200);sw.Stop();p.Refresh();
+                Console.WriteLine("Hidden idle CPU = {0:F3}% ({1} logical CPUs)",100*(p.TotalProcessorTime-start).TotalSeconds/sw.Elapsed.TotalSeconds/Environment.ProcessorCount,Environment.ProcessorCount);
+            }
+            Assert(!Listening(),"shutdown releases input registrations");
+            var set=Settings.Read(Path.Combine(dir,"Settings.xml"));
+            Assert(set.Theme=="Dark" && !set.Pause && set.Left==112 && set.TopY==118,"theme, pause and position persist");
+            using(var db=new Store(Path.Combine(dir,"Activity.sqlite"))) {
+                var meter=new Meter(db,DateTime.Now,true); Assert(meter.Day.Sum==16,"hidden count, paused ignored, saved on exit");
+            }
+            app.Shutdown();
+            Console.WriteLine("PASS "+passed);return 0;
+        }catch(Exception ex){ Console.Error.WriteLine(ex);return 1; }
+    }
+}
+}

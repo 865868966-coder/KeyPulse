@@ -1,0 +1,14 @@
+bin/
+obj/
+release/
+.vs/
+*.user
+*.exe
+*.pdb
+*.zip
+*.sqlite*
+Settings.xml*
+Reports/
+*.tmp
+*.bak
+

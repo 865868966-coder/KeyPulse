@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>KeyPulse · 使用说明</title>
+<style>
+*{box-sizing:border-box}body{--bg:#f4f5f8;--fg:#19191e;--sub:#646470;--paper:white;--rule:#e8e8ee;--accent:#006ad6;--tint:#e9f2ff;margin:0;background:var(--bg);color:var(--fg);font:15px/1.85 "Segoe UI Variable","Microsoft YaHei UI",sans-serif}
+@media(prefers-color-scheme:dark){body{--bg:#121214;--fg:#fafafa;--sub:#b8b8c1;--paper:#202023;--rule:#36363b;--accent:#6bb5ff;--tint:#233448}}
+main{width:min(950px,94%);margin:46px auto}article,details{background:var(--paper);border-radius:24px;margin:16px auto;padding:26px 32px}h1,h2,p{margin:0}h1{font-size:40px;letter-spacing:-1.5px;line-height:1.3}h2,summary{font-size:20px;font-weight:600;letter-spacing:-.3px}p{margin-top:8px}small,footer{color:var(--sub);font-size:13px}header,.brand,figure,.row{display:flex;align-items:center;justify-content:space-between;gap:12px}header{padding:0 8px 22px}.brand{font-size:22px;font-weight:650;letter-spacing:-.4px}figure{margin:22px 0 8px;justify-content:center;gap:0;flex-wrap:wrap;background:linear-gradient(125deg,#c9dfff,#e2dbfb 56%,#d9d9f3);border-radius:18px;padding:18px 0}img{width:min(320px,100%);height:auto}code{font:14px/1.6 Consolas,monospace;color:var(--accent);overflow-wrap:anywhere}b{font-weight:600}.instruction{padding:14px 18px;border-radius:15px;background:var(--tint);margin-top:18px}.row{justify-content:start;align-items:start;padding:11px 0;border-bottom:1px solid var(--rule)}.row:last-child{border:0}.row b{min-width:126px}.row span{color:var(--sub)}summary{cursor:pointer;color:var(--accent)}iframe{width:100%;height:760px;border:1px solid var(--rule);border-radius:16px;margin-top:10px}footer{text-align:center;padding:14px}article h2{margin-bottom:8px}
+@media(max-width:650px){article,details{padding:20px}h1{font-size:31px}.row{display:block}.row b{display:block}header{flex-wrap:wrap}} 
+</style></head>
+<body><main>
+<header><div class="brand"><svg width="36" height="36" viewBox="0 0 36 36"><defs><linearGradient id="g" x2="1" y2="1"><stop stop-color="#007aff"/><stop offset="1" stop-color="#af52de"/></linearGradient></defs><rect width="36" height="36" rx="10" fill="url(#g)"/><path d="M6 19h5l4-10 6 18 4-10h5" fill="none" stroke="white" stroke-linecap="round" stroke-linejoin="round" stroke-width="2.8"/></svg>KeyPulse</div><small>使用说明　/　Windows 11 · x64</small></header>
+<article><h1>查看今天的键鼠活动</h1><p>把 <b>KeyPulse.exe</b> 放在准备长期保留的本地文件夹，双击即可开始统计。首次运行会启用当前用户登录时自动启动，默认在桌面右上角显示 240 × 136 的小卡片，工作窗口可以盖住它。</p>
+<figure><img src="data:image/png;base64,@@LIGHT@@" alt="浅色卡片示例"><img src="data:image/png;base64,@@DARK@@" alt="深色卡片示例"></figure>
+<small>两种主题的实际渲染效果，图中数字和曲线为演示数据。你的统计从首次运行开始。</small>
+<div class="instruction"><b>右键单击卡片</b> 即可打开所有设置。绿色圆点表示统计中，橙色表示已暂停。若圆点变红，请打开菜单查看保存异常，检查数据目录的可写权限和剩余空间。程序会自动重试。</div></article>
+<article><h2>常用操作</h2>
+<div class="row"><b>移动与置顶</b><span>拖动卡片空白处，松开后记住位置。默认不置顶。菜单可以开启「始终置顶」或重置窗口位置。</span></div>
+<div class="row"><b>切换主题</b><span>鼠标移到卡片右上角，点击太阳或月亮快速切换。在「···」菜单选择「跟随系统」可恢复默认设置。</span></div>
+<div class="row"><b>收起与恢复</b><span>点右上角的「−」或选择「收进系统托盘」后继续统计。点任务栏右下角的蓝紫色脉冲图标可恢复窗口。若图标被折叠，先展开隐藏图标。也可以再次双击程序。</span></div>
+<div class="row"><b>暂停与退出</b><span>「暂停统计」会停用采集并记住状态，点击「恢复统计」继续。右键托盘图标也能打开菜单。「退出 KeyPulse」会保存数据并停止程序。</span></div>
+<div class="row"><b>登录时启动</b><span>取消「登录时启动」即可关闭。移动程序前先取消此项，再从新位置启动并重新勾选。若登录后未启动，也请检查 Windows 设置中的「应用 → 启动」。</span></div>
+<div class="row"><b>查看历史</b><span>选择「每日历史记录」查看包含周末的每日统计，或选择「本周活动预览」查看截至当前的工作周数据。重新从菜单打开即可更新网页。</span></div>
+</article>
+<article><h2>如何计数</h2>
+<p>鼠标每次按下左、右、中键或两个侧键中的一个，累计一次。双击计两次，移动和滚动不计。键盘长按只计一次，组合键按每个键分别累计，例如 Ctrl + Shift + S 计三次。</p>
+<p>大数字在本地时间午夜重新从零开始。趋势线展示当前分钟和之前 59 分钟的键鼠合计，跨午夜延续。没有采集的分钟在小图上按基线展示，具体覆盖情况请看历史和周报。</p>
+<p>只有 Windows 作为原始键鼠输入上报的事件才会纳入统计。登录安全桌面、远程会话、触控手势、虚拟键盘和部分特殊功能键可能与实际操作存在差异。</p>
+</article>
+<article><h2>周五 17:00 查看活动周报</h2>
+<p>按电脑本地时间，每周五 17:00 在屏幕右下角显示约 12 秒的提醒。左键打开报告，右键关闭。快照包含周一零点至周五 17:00 前的记录。周六零点后更新同一文件，补齐周五晚间数据。已打开的网页需要刷新。</p>
+<p>错过生成时间会在下次运行或解锁时补报，多周积压只提醒最新一期。首次运行若已过周五 17:00，当周只生成最终汇总。选择「打开周报文件夹」可随时查看归档，文件名日期为当周周一。</p>
+<p>日均按有采集记录的工作日计算。高峰按相同整点跨天求和，并列取最早。若两周任一工作日缺少数据、同日采集时长差异超过较长时长的 20%，或上一周合计为零，页面会隐藏环比百分比。</p>
+</article>
+<details><summary>展开查看可交互的示例周报</summary><p>下方使用模拟数据，悬停柱形或热力图色块可查看详情。</p>
+<iframe title="示例周报" srcdoc="@@REPORT@@"></iframe></details>
+<article><h2>隐私、备份和卸载</h2>
+<p>程序离线运行，不上传数据。只在内存中临时区分按下和释放，防止长按重复计数。不保存具体键值、文字、鼠标坐标、应用名称或屏幕内容。网页报告含有活动时间分布，分享前请注意隐私。</p>
+<p>按 Win + R，输入 <code>%LOCALAPPDATA%\KeyPulse</code> 打开数据文件夹。</p>
+<div class="row"><b>Activity.sqlite</b><span>只保存本地分钟编号、鼠标次数、键盘次数和已采集毫秒数。约每 5 秒写入，正常退出时保存。断电可能丢失最近几秒的增量。</span></div>
+<div class="row"><b>Reports</b><span>可离线查看的周报、历史记录与本周预览。斜线或破折号代表未采集，零表示有采集但没有操作。关机、锁屏、休眠、暂停和退出时段无法补计。</span></div>
+<div class="row"><b>Settings.xml</b><span>记录主题、窗口位置、偏好设置和已生成的周报进度。</span></div>
+<p><b>备份</b>　从菜单退出后复制整个数据文件夹，恢复时同样先退出程序。</p>
+<p><b>卸载</b>　取消「登录时启动」，选择「退出 KeyPulse」，再删除可执行文件。如需一并清除历史，备份后删除上述数据文件夹。未能正常退出时，可在 Windows 启动应用中禁用 KeyPulse。</p>
+</article><footer>KeyPulse 1.1　·　个人桌面版　·　离线使用</footer></main></body></html>
