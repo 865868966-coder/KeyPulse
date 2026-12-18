@@ -14,7 +14,7 @@ main{width:min(950px,94%);margin:46px auto}article,details{background:var(--pape
 <div class="instruction"><b>右键单击卡片</b> 即可打开所有设置。绿色圆点表示统计中，橙色表示已暂停。若圆点变红，请打开菜单查看保存异常，检查数据目录的可写权限和剩余空间。程序会自动重试。</div></article>
 <article><h2>常用操作</h2>
 <div class="row"><b>移动与置顶</b><span>拖动卡片空白处，松开后记住位置。默认不置顶。菜单可以开启「始终置顶」或重置窗口位置。</span></div>
-<div class="row"><b>切换主题</b><span>鼠标移到卡片右上角，点击太阳或月亮快速切换。在「···」菜单选择「跟随系统」可恢复默认设置。</span></div>
+<div class="row"><b>切换主题</b><span>鼠标移到卡片右上角，点击太阳或月亮快速切换。右键卡片选择「跟随系统」可恢复默认设置。</span></div>
 <div class="row"><b>收起与恢复</b><span>点右上角的「−」或选择「收进系统托盘」后继续统计。点任务栏右下角的蓝紫色脉冲图标可恢复窗口。若图标被折叠，先展开隐藏图标。也可以再次双击程序。</span></div>
 <div class="row"><b>暂停与退出</b><span>「暂停统计」会停用采集并记住状态，点击「恢复统计」继续。右键托盘图标也能打开菜单。「退出 KeyPulse」会保存数据并停止程序。</span></div>
 <div class="row"><b>登录时启动</b><span>取消「登录时启动」即可关闭。移动程序前先取消此项，再从新位置启动并重新勾选。若登录后未启动，也请检查 Windows 设置中的「应用 → 启动」。</span></div>
@@ -34,7 +34,7 @@ main{width:min(950px,94%);margin:46px auto}article,details{background:var(--pape
 <iframe title="示例周报" srcdoc="@@REPORT@@"></iframe></details>
 <article><h2>更新 KeyPulse</h2>
 <p><b>从 v1.0 或 v1.1 升级</b>　先从右键菜单退出旧版，解压新版 ZIP 到原目录并覆盖同名文件，打开 KeyPulse.exe。无需删除历史数据。</p>
-<p><b>v1.2.0 起</b>　默认每隔约 24 小时查询一次 GitHub 正式版。菜单旁的红点表示有新版本。右键卡片或托盘图标，选择「检查更新」或「更新到…」，先阅读说明，点「更新并重启」才会下载和安装。取消「每天自动检查更新」可改为手动检查。</p>
+<p><b>v1.2.0 起</b>　默认每隔约 24 小时查询一次 GitHub 正式版。v1.2.1 可直接点击卡片顶部的蓝色「检查更新」按钮，旁边的红点表示有新版本。也可以右键卡片或托盘图标，选择第一项「检查更新」，先阅读说明，点「更新并重启」才会下载和安装。取消「每天自动检查更新」可改为手动检查。</p>
 <p>安装前程序会核对下载包 SHA-256、大小、程序名称、版本和架构。请使用可写目录。自动更新只替换 KeyPulse.exe，并保留旧程序备份。若新版未通过启动检查，程序会尝试恢复上一版。更新不会删除数据库或周报。遇到网络问题，可稍后重试或从 <a href="https://github.com/865868966-coder/KeyPulse/releases">GitHub 版本页</a> 手动下载。</p></article>
 <article><h2>隐私、备份和卸载</h2>
 <p>统计和报告均可离线使用。版本检查和下载会连接 GitHub，对方可见 IP 地址和客户端版本。程序不会上传统计、周报或个人文件。只在内存中临时区分按下和释放，防止长按重复计数。不保存具体键值、文字、鼠标坐标、应用名称或屏幕内容。网页报告含有活动时间分布，分享前请注意隐私。</p>
@@ -44,4 +44,4 @@ main{width:min(950px,94%);margin:46px auto}article,details{background:var(--pape
 <div class="row"><b>Settings.xml</b><span>记录主题、窗口位置、偏好设置和已生成的周报进度。</span></div>
 <p><b>备份</b>　从菜单退出后复制整个数据文件夹，恢复时同样先退出程序。</p>
 <p><b>卸载</b>　取消「登录时启动」，选择「退出 KeyPulse」，再删除可执行文件。如需一并清除历史，备份后删除上述数据文件夹。未能正常退出时，可在 Windows 启动应用中禁用 KeyPulse。</p>
-</article><footer>KeyPulse 1.2.0　·　个人桌面版　·　本地统计</footer></main></body></html>
+</article><footer>KeyPulse 1.2.1　·　个人桌面版　·　本地统计</footer></main></body></html>

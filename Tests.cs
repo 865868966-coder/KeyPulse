@@ -184,6 +184,7 @@ internal static class Tests {
             Console.WriteLine(dir);
             Packets();TimeTests(dir);ReportTests(dir);UpdateTests(dir,args[1]);
             var app=new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};
+            SynchronizationContext.SetSynchronizationContext(new DispatcherSynchronizationContext(app.Dispatcher));
             using(var host=new Host(app,dir,true)){
                 Assert(!host.View.Topmost && Listening(),"input registration without pinning");
                 foreach(bool dark in new[]{false,true})foreach(double z in new[]{1,1.25,1.5,2})Render(host.View,dir,dark,z);
@@ -193,7 +194,7 @@ internal static class Tests {
                 context.Measure(new Size(480,650));context.Arrange(new Rect(new Point(0,0),context.DesiredSize));
                 option.ApplyTemplate();
                 Assert(context.Template!=null&&option.ActualWidth>0,"WPF menu item layout");
-                host.DemoTheme();host.TestPanel();Assert(true,"update panel opens and closes");
+                host.DemoTheme();
                 host.View.Topmost=false;host.View.Left=-30000;host.View.Top=-30000;
                 host.View.Show();Pump(350);
                 var frame=(System.Windows.Controls.Grid)host.View.Content;
@@ -205,6 +206,24 @@ internal static class Tests {
                 Console.WriteLine("Offscreen shown CPU = {0:F3}% ({1} logical CPUs)",100*(idle.TotalProcessorTime-baseline).TotalSeconds/timer.Elapsed.TotalSeconds/Environment.ProcessorCount,Environment.ProcessorCount);
                 var surface=(System.Windows.Controls.Canvas)panel.Child;
                 var controls=surface.Children.OfType<System.Windows.Controls.Canvas>().Single();
+                var update=surface.Children.OfType<System.Windows.Controls.Button>().Single();
+                Assert((string)update.Content=="检查更新" && update.IsVisible && update.ActualWidth>=60 && update.ActualHeight>=24,"visible direct update button");
+                Assert(controls.Children.Count==2 && controls.Children.OfType<System.Windows.Controls.Border>().All(x=>!x.ToolTip.ToString().Contains("菜单")),"only theme and hide icon controls");
+                var opts=host.Options;
+                var first=(System.Windows.Controls.MenuItem)opts.Items[0];
+                Assert(first.Header.ToString().StartsWith("检查更新") && first.Header.ToString().Contains(Updates.Current),"update is first context action with current version");
+                int requests=0;
+                host.Probe=()=>{Interlocked.Increment(ref requests);return null;};
+                Action press=()=>update.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.Button.ClickEvent));
+                press();var opened=host.UpdateDialog;press();Pump(350);
+                Console.WriteLine("Panel result: {0}, requests: {1}, menu open: {2}",host.Result,requests,host.MenuOpen);
+                Assert(opened!=null && opened.IsVisible && host.UpdateDialog==opened && !host.MenuOpen && requests==1 && host.Result=="已是最新版本","repeated clicks only show one result, no menu");
+                first.RaiseEvent(new RoutedEventArgs(System.Windows.Controls.MenuItem.ClickEvent));
+                Assert(host.UpdateDialog==opened && requests==1 && app.Windows.OfType<Window>().Count(x=>x.Title=="KeyPulse · 软件更新")==1,"menu reuses update dialog");
+                opened.Close();host.Probe=()=>new Release{tag_name="v1.3.0",body="example"};press();Pump(350);
+                Assert(host.Result=="发现新版本 v1.3.0" && surface.Children.OfType<System.Windows.Shapes.Ellipse>().Count(x=>x.IsVisible)==2,"new version badge beside button");
+                host.UpdateDialog.Close();host.Probe=()=>null;press();Pump(350);host.UpdateDialog.Close();
+                Assert(host.UpdateDialog==null && surface.Children.OfType<System.Windows.Shapes.Ellipse>().Count(x=>x.IsVisible)==1,"closing dialog and clearing badge");
                 var hide=controls.Children.OfType<System.Windows.Controls.Border>().Single(x=>x.ToolTip.ToString().StartsWith("隐藏"));
                 hide.RaiseEvent(new System.Windows.Input.MouseButtonEventArgs(System.Windows.Input.Mouse.PrimaryDevice,Environment.TickCount,System.Windows.Input.MouseButton.Left){RoutedEvent=UIElement.MouseLeftButtonUpEvent});
                 Assert(!host.View.IsVisible && Listening(),"minus hides without stopping");

@@ -67,9 +67,10 @@ internal sealed class Card : Window {
     readonly Border split=new Border{Width=1,Height=34};
     readonly TextBlock title,mouse,keys,ml,kl,from,to;
     readonly ShapePath mg,kg;
-    readonly Canvas actions=new Canvas {Width=84,Height=28};
-    readonly ShapePath theme,more,hide;
-    public Action Toggle,Menu,Position;
+    readonly Canvas actions=new Canvas {Width=56,Height=28};
+    readonly Button update=new Button{Content="检查更新",Width=68,Height=24,FontSize=12,FontWeight=FontWeights.Medium,Cursor=Cursors.Hand,BorderThickness=new Thickness(0)};
+    readonly ShapePath theme,hide;
+    public Action Toggle,Menu,Position,RequestUpdate;
     public bool Night;
     public string Ink,Muted,Bg,Highlight;
     public Card() {
@@ -82,11 +83,15 @@ internal sealed class Card : Window {
         frame.Children.Add(panel); Content=frame; panel.Child=surface;
         panel.Effect=new DropShadowEffect{BlurRadius=11,ShadowDepth=2,Opacity=.22,Direction=270};
         Add(lamp,15,13); title=Label("今日活动",28,7,12,FontWeights.SemiBold);
-        Add(actions,149,3); Add(badge,198,6);
+        Add(actions,177,3);
+        update.Template=(ControlTemplate)XamlReader.Parse(@"<ControlTemplate xmlns='http://schemas.microsoft.com/winfx/2006/xaml/presentation' TargetType='Button'>
+          <Border CornerRadius='12' Background='{TemplateBinding Background}'><ContentPresenter HorizontalAlignment='Center' VerticalAlignment='Center'/></Border>
+          <ControlTemplate.Triggers><Trigger Property='IsMouseOver' Value='True'><Setter Property='Background' Value='#350A84FF'/></Trigger>
+          <Trigger Property='IsPressed' Value='True'><Setter Property='Opacity' Value='0.65'/></Trigger></ControlTemplate.Triggers></ControlTemplate>");
+        update.Click+=(s,e)=>{e.Handled=true;if(RequestUpdate!=null)RequestUpdate();};
+        Add(update,105,5); Add(badge,165,5);
         theme=Tool(0,"切换明暗",()=>{if(Toggle!=null) Toggle();});
-        more=Tool(28,"菜单与设置",()=>{if(Menu!=null) Menu();});
-        more.Data=Geometry.Parse("M4 9h.3 M9 9h.3 M14 9h.3");more.StrokeThickness=2.5;
-        hide=Tool(56,"隐藏到托盘，继续统计",Hide); hide.Data=Geometry.Parse("M3.5 9H14.5"); hide.StrokeThickness=1.8;
+        hide=Tool(28,"隐藏到托盘，继续统计",Hide); hide.Data=Geometry.Parse("M3.5 9H14.5"); hide.StrokeThickness=1.8;
         mg=Paint.Glyph("M3 7a6 6 0 0 1 12 0v5a6 6 0 0 1 -12 0z M9 4v3",Brushes.Black,1.65);
         kg=Paint.Glyph("M3 3H18Q20 3 20 5V14Q20 16 18 16H3Q1 16 1 14V5Q1 3 3 3Z M5 7h.4 M8.5 7h.4 M12 7h.4 M15.5 7h.4 M5 10h.4 M8.5 10h.4 M12 10h.4 M15.5 10h.4 M7 13h7",Brushes.Black,1.45);
         mg.RenderTransform=kg.RenderTransform=new ScaleTransform(.83,.83);
@@ -108,7 +113,7 @@ internal sealed class Card : Window {
                 if(Position!=null) Position();
             }
         };
-        panel.MouseRightButtonUp+=(s,e)=>{if(Menu!=null) Menu();};
+        panel.MouseRightButtonUp+=(s,e)=>{e.Handled=true;if(Menu!=null) Menu();};
         SetTheme(false); Status(false,false);
     }
 
@@ -133,7 +138,9 @@ internal sealed class Card : Window {
         var a=Paint.B(dark?"#0A84FF":"#007AFF");var b=Paint.B(dark?"#BF5AF2":"#AF52DE");
         mg.Stroke=a;kg.Stroke=b;trend.Blue=a.Color;trend.Purple=b.Color;trend.InvalidateVisual();
         title.Foreground=keys.Foreground=mouse.Foreground=Paint.B(Ink);
-        ml.Foreground=kl.Foreground=from.Foreground=to.Foreground=more.Stroke=hide.Stroke=theme.Stroke=Paint.B(Muted);
+        ml.Foreground=kl.Foreground=from.Foreground=to.Foreground=hide.Stroke=theme.Stroke=Paint.B(Muted);
+        update.Background=Paint.B(dark?"#163759":"#DEECFD");
+        update.Foreground=Paint.B(dark?"#8CC9FF":"#005DBB");
         theme.Data=Geometry.Parse(dark?
             "M5.3 9a3.7 3.7 0 1 0 7.4 0a3.7 3.7 0 1 0 -7.4 0 M9 1V2.5 M9 15.5V17 M1 9H2.5 M15.5 9H17 M3.3 3.3l1 1 M13.7 13.7l1 1 M3.3 14.7l1 -1 M13.7 4.3l1 -1":
             "M15.8 11.1A7.1 7.1 0 1 1 7 2.2A7.1 7.1 0 0 0 15.8 11.1Z");

@@ -15,7 +15,7 @@ using Microsoft.Win32;
 [assembly:System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
 [assembly:System.Reflection.AssemblyTitle("KeyPulse")]
 [assembly:System.Reflection.AssemblyDescription("KeyPulse 桌面键鼠统计")]
-[assembly:System.Reflection.AssemblyVersion("1.2.0.0")]
+[assembly:System.Reflection.AssemblyVersion("1.2.1.0")]
 namespace KeyPulse {
 internal sealed partial class Host:IDisposable {
     readonly Application app;
@@ -54,7 +54,7 @@ internal sealed partial class Host:IDisposable {
         reports=new Reports(db,reportsPath);
         card=new Card{Topmost=prefs.Top};
         card.Toggle=()=>Theme(card.Night?"Light":"Dark");
-        card.Menu=ShowMenu;card.Position=Remember;
+        card.Menu=ShowMenu;card.Position=Remember;card.RequestUpdate=OpenUpdates;
         card.Closing+=(s,e)=>{if(!quitting){e.Cancel=true;card.Hide();}};
         Theme(prefs.Theme); Place(false);
         input=new Input((m,k)=>{if(!test) {meter.Hit(DateTime.Now,m,k);needsPaint=true;}});
@@ -184,8 +184,15 @@ internal sealed partial class Host:IDisposable {
     void Line() {menu.Items.Add(new Separator{Background=Paint.B(card.Highlight),Height=1,Margin=new Thickness(6,4,6,4)});}
     string Mark(bool val,string str) {return (val?"✓   ":"　  ")+str;}
     void ShowMenu() {
-        if(menu!=null && menu.IsOpen) {menu.IsOpen=false;return;}
+        if(menu!=null && menu.IsOpen) return;
+        BuildMenu();
+        menu.Placement=PlacementMode.MousePoint;
+        menu.Opened+=(s,e)=>{var src=PresentationSource.FromVisual(menu) as HwndSource;if(src!=null) SetForegroundWindow(src.Handle);};
+        menu.IsOpen=true;
+    }
+    void BuildMenu() {
         menu=card.Popup();
+        UpdateMenu();Line();
         if(error!=null) Item("查看保存异常",()=>MessageBox.Show(error??"已恢复","KeyPulse"));
         Item(card.IsVisible?"收进系统托盘":"显示小组件",()=>{if(card.IsVisible)card.Hide();else ShowCard();});
         Item(prefs.Pause?"恢复统计":"暂停统计",()=>{prefs.Pause=!prefs.Pause;Listen();SavePrefs();Flush();});
@@ -198,10 +205,7 @@ internal sealed partial class Host:IDisposable {
         Item(Mark(prefs.Top,"始终置顶"),()=>{card.Topmost=prefs.Top=!prefs.Top;SavePrefs();card.SendBehindWork();});
         Item(Mark(prefs.Start,"登录时启动"),()=>{Startup(!prefs.Start);prefs.Start=!prefs.Start;SavePrefs();});
         Item("重置窗口位置",()=>{Place(true);Remember();ShowCard();});
-        Line(); UpdateMenu(); Line(); Item("退出 KeyPulse",()=>{Flush();quitting=true;app.Shutdown();});
-        menu.Placement=PlacementMode.MousePoint;
-        menu.Opened+=(s,e)=>{var src=PresentationSource.FromVisual(menu) as HwndSource;if(src!=null) SetForegroundWindow(src.Handle);};
-        menu.IsOpen=true;
+        Line(); Item("退出 KeyPulse",()=>{Flush();quitting=true;app.Shutdown();});
     }
     public void Dispose() {
         quitting=true; tick.Stop();if(updateTimer!=null) updateTimer.Stop();

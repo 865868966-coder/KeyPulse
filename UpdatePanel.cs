@@ -28,8 +28,16 @@ internal sealed partial class Host {
         };
         updateTimer.Start();
     }
+    void OpenUpdates() {
+        if(menu!=null && menu.IsOpen) menu.IsOpen=false;
+        if(updateWindow!=null) {
+            if(updateWindow.WindowState==WindowState.Minimized) updateWindow.WindowState=WindowState.Normal;
+            updateWindow.Activate();return;
+        }
+        CheckUpdate(true);
+    }
     void UpdateMenu() {
-        Item(prefs.AvailableTag==null?"检查更新  ·  "+Updates.Current:"更新到 "+prefs.AvailableTag,()=>CheckUpdate(true));
+        Item(prefs.AvailableTag==null?"检查更新  ·  "+Updates.Current:"检查更新  ·  "+prefs.AvailableTag+" 可用",OpenUpdates);
         if(prefs.AvailableTag!=null) {
             var item=(MenuItem)menu.Items[menu.Items.Count-1];
             var label=new StackPanel{Orientation=Orientation.Horizontal};
@@ -90,7 +98,11 @@ internal sealed partial class Host {
         checking=true;
         try {
             prefs.LastCheckUtc=DateTime.UtcNow.Ticks;SavePrefs();
+#if TEST
+            var r=await Task.Run(()=>Probe());
+#else
             var r=await Task.Run(()=>Updates.Check());
+#endif
             if(quitting)return;
             prefs.AvailableTag=r==null?null:r.tag_name;
             SavePrefs();card.Badge(r!=null);
@@ -119,10 +131,11 @@ internal sealed partial class Host {
         finally{Updates.Discard(path);downloading=false;}
     }
 #if TEST
-    public void TestPanel() {
-        Panel(); Describe("发现新版本 v1.3.0","测试更新说明。","更新并重启",()=>{});
-        updateWindow.Close();
-    }
+    internal Func<Release> Probe=()=>null;
+    internal Window UpdateDialog {get{return updateWindow;}}
+    internal string Result {get{return heading.Text;}}
+    internal ContextMenu Options {get{BuildMenu();return menu;}}
+    internal bool MenuOpen {get{return menu!=null&&menu.IsOpen;}}
 #endif
 }
 }
