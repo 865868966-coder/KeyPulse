@@ -1,5 +1,7 @@
 using System;
 using System.IO;
+using System.IO.Compression;
+using System.Text;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading;
@@ -114,11 +116,73 @@ internal static class Tests {
         var t=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(ms)};
         t.Tick+=(s,e)=>{t.Stop();frame.Continue=false;}; t.Start(); Dispatcher.PushFrame(frame);
     }
+    static void Reject(Action a,string label) {
+        try {a();}catch(InvalidDataException){Assert(true,label);return;}
+        throw new Exception("unexpected acceptance: "+label);
+    }
+    static void UpdateTests(string dir,string exe) {
+        var t=DateTime.UtcNow;
+        Assert(Updates.Due(true,0,t)&&!Updates.Due(false,0,t)&&!Updates.Due(true,t.AddHours(-23).Ticks,t)&&Updates.Due(true,t.AddDays(-1).Ticks,t),"check interval and opt-out");
+        string config=Path.Combine(dir,"legacy.xml");
+        File.WriteAllText(config,"<Settings><Top>false</Top><Pause>true</Pause><Theme>Dark</Theme></Settings>");
+        var saved=Settings.Read(config);
+        Assert(saved.AutoCheck&&saved.Pause&&saved.Theme=="Dark"&&!saved.Top,"legacy settings migration");
+        saved.AvailableTag="v1.3.0";saved.AutoCheck=false;saved.Save(config);
+        Assert(!Settings.Read(config).AutoCheck&&Settings.Read(config).AvailableTag=="v1.3.0","update controls persist");
+        var payload=File.ReadAllBytes(exe);
+        byte[] zip;
+        using(var ms=new MemoryStream()) {
+            using(var z=new ZipArchive(ms,ZipArchiveMode.Create,true)) {
+                using(var f=z.CreateEntry("KeyPulse.exe").Open()) f.Write(payload,0,payload.Length);
+                z.CreateEntry("../ignore.txt");
+            }
+            zip=ms.ToArray();
+        }
+        string name="KeyPulse-v1.12.0-win-x64.zip";
+        string raw="{\"tag_name\":\"v1.12.0\",\"body\":\"test\",\"assets\":[{\"name\":\""+name+"\",\"size\":"+zip.Length+",\"digest\":\"sha256:"+Updates.Hash(zip)+"\",\"browser_download_url\":\""+Updates.Site+"/download/v1.12.0/"+name+"\"}]}";
+        Func<string,Release> parse=s=>Updates.Parse(Encoding.UTF8.GetBytes(s),"v1.2.0");
+        var r=parse(raw);
+        Assert(r.tag_name=="v1.12.0"&&r.body=="test","numeric versions and changelog");
+        Assert(parse(raw.Replace("1.12.0","1.2.0"))==null&&parse(raw.Replace("1.12.0","1.1.0"))==null,"no reinstall or downgrade");
+        Reject(()=>parse(raw.Replace("github.com","github.com.example.org")),"block foreign origin");
+        Reject(()=>parse(raw.Replace("sha256:","md5:")),"require SHA-256");
+        Reject(()=>parse(raw.Replace("\"body\"","\"prerelease\":true,\"body\"")),"reject prerelease");
+        Reject(()=>parse(raw.Replace("v1.12.0","v../2")),"reject unsafe tag");
+        Assert(Updates.Unpack(r,zip).SequenceEqual(payload)&&!File.Exists(Path.Combine(dir,"ignore.txt")),"only extract expected executable");
+        zip[0]^=1;Reject(()=>Updates.Unpack(r,zip),"block altered ZIP");
+        string target=Path.Combine(dir,"KeyPulse.exe");
+        File.WriteAllText(target,"original");
+        Reject(()=>Updates.StageBytes(payload,"v1.12.0",target),"reject version mismatch");
+        string tmp=Updates.StageBytes(payload,Updates.Current,target);
+        Assert(Updates.Swap(target,tmp,x=>false)!=null&&File.ReadAllText(target)=="original"&&!File.Exists(tmp),"restore last version on failed startup");
+        tmp=Updates.StageBytes(payload,Updates.Current,target);
+        Assert(Updates.Swap(target,tmp,x=>File.ReadAllBytes(x).SequenceEqual(payload))==null&&File.ReadAllBytes(target).SequenceEqual(payload),"successful replacement");
+        // Run the real swap logic from an isolated copy of this test executable.
+        string runner=Path.Combine(dir,"Runner.exe");
+        File.Copy(System.Reflection.Assembly.GetExecutingAssembly().Location,runner);
+        using(var child=Process.Start(new ProcessStartInfo(runner,"--swap-test"){UseShellExecute=false,CreateNoWindow=true}))
+            Assert(child.WaitForExit(15000)&&child.ExitCode==0,"live binary rename, relaunch, readiness and rollback");
+    }
+    static int TestSwap() {
+        string exe=System.Reflection.Assembly.GetExecutingAssembly().Location;
+        string candidate=exe+".new";
+        File.Copy(exe,candidate);
+        if(Updates.Swap(exe,candidate,Updates.LaunchChecked)!=null)return 2;
+        string other=Path.Combine(Path.GetDirectoryName(exe),"Failure.exe");
+        File.Copy(exe,other);File.Copy(exe,candidate);
+        return Updates.Swap(other,candidate,Updates.LaunchChecked)!=null && File.Exists(other)?0:3;
+    }
     [STAThread] public static int Main(string[] args) {
         try{
+            if(args[0]=="--online"){Updates.OnlineProbe();return 0;}
+            if(args[0]=="--updated"){
+                if(Path.GetFileName(System.Reflection.Assembly.GetExecutingAssembly().Location)=="Failure.exe")return 1;
+                Updates.Ready(args[1]);Thread.Sleep(1400);return 0;
+            }
+            if(args[0]=="--swap-test")return TestSwap();
             string dir=Path.Combine(args[0],"checks-"+DateTime.Now.ToString("yyyyMMddHHmmssfff"));Directory.CreateDirectory(dir);
             Console.WriteLine(dir);
-            Packets();TimeTests(dir);ReportTests(dir);
+            Packets();TimeTests(dir);ReportTests(dir);UpdateTests(dir,args[1]);
             var app=new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};
             using(var host=new Host(app,dir,true)){
                 Assert(!host.View.Topmost && Listening(),"input registration without pinning");
@@ -129,7 +193,7 @@ internal static class Tests {
                 context.Measure(new Size(480,650));context.Arrange(new Rect(new Point(0,0),context.DesiredSize));
                 option.ApplyTemplate();
                 Assert(context.Template!=null&&option.ActualWidth>0,"WPF menu item layout");
-                host.DemoTheme();
+                host.DemoTheme();host.TestPanel();Assert(true,"update panel opens and closes");
                 host.View.Topmost=false;host.View.Left=-30000;host.View.Top=-30000;
                 host.View.Show();Pump(350);
                 var frame=(System.Windows.Controls.Grid)host.View.Content;

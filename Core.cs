@@ -22,6 +22,9 @@ internal static class Clock {
 }
 public sealed class Settings {
     public bool Top = false, Pause, Start = true;
+    public bool AutoCheck=true;
+    public long LastCheckUtc;
+    public string AvailableTag;
     public string Theme = "System";
     public double Left = double.NaN, TopY = double.NaN;
     public DateTime First = DateTime.Today;

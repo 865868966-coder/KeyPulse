@@ -15,9 +15,9 @@ using Microsoft.Win32;
 [assembly:System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8")]
 [assembly:System.Reflection.AssemblyTitle("KeyPulse")]
 [assembly:System.Reflection.AssemblyDescription("KeyPulse 桌面键鼠统计")]
-[assembly:System.Reflection.AssemblyVersion("1.1.0.0")]
+[assembly:System.Reflection.AssemblyVersion("1.2.0.0")]
 namespace KeyPulse {
-internal sealed class Host:IDisposable {
+internal sealed partial class Host:IDisposable {
     readonly Application app;
     readonly string folder,config,reportsPath;
     readonly Settings prefs;
@@ -73,7 +73,7 @@ internal sealed class Host:IDisposable {
         Listen(); SavePrefs(); Refresh(); RunClock();
         tick=new DispatcherTimer{Interval=TimeSpan.FromMilliseconds(250)};
         tick.Tick+=(s,e)=>RunClock();tick.Start();
-        if(!test) {card.Show();card.SendBehindWork();}
+        if(!test) {card.Show();card.SendBehindWork();StartUpdates();}
     }
     void Warn(string title,Exception e) {MessageBox.Show(title+"\n"+e.Message,"KeyPulse",MessageBoxButton.OK,MessageBoxImage.Warning);}
     void OnUi(Action action) {
@@ -198,13 +198,13 @@ internal sealed class Host:IDisposable {
         Item(Mark(prefs.Top,"始终置顶"),()=>{card.Topmost=prefs.Top=!prefs.Top;SavePrefs();card.SendBehindWork();});
         Item(Mark(prefs.Start,"登录时启动"),()=>{Startup(!prefs.Start);prefs.Start=!prefs.Start;SavePrefs();});
         Item("重置窗口位置",()=>{Place(true);Remember();ShowCard();});
-        Line(); Item("退出 KeyPulse",()=>{Flush();quitting=true;app.Shutdown();});
+        Line(); UpdateMenu(); Line(); Item("退出 KeyPulse",()=>{Flush();quitting=true;app.Shutdown();});
         menu.Placement=PlacementMode.MousePoint;
         menu.Opened+=(s,e)=>{var src=PresentationSource.FromVisual(menu) as HwndSource;if(src!=null) SetForegroundWindow(src.Handle);};
         menu.IsOpen=true;
     }
     public void Dispose() {
-        quitting=true; tick.Stop();
+        quitting=true; tick.Stop();if(updateTimer!=null) updateTimer.Stop();
         SystemEvents.UserPreferenceChanged-=Preference; SystemEvents.PowerModeChanged-=Power;
         SystemEvents.SessionSwitch-=Session;SystemEvents.DisplaySettingsChanged-=Displays;
         tray.Visible=false;tray.Dispose();logo.Dispose();input.Dispose();
@@ -219,19 +219,25 @@ internal sealed class Host:IDisposable {
 #endif
 }
 internal static class Program {
-    [STAThread] public static void Main() {
-        bool created;
+    [STAThread] public static void Main(string[] args) {
+        bool created; string pending=null;
+        string exe=System.Reflection.Assembly.GetExecutingAssembly().Location;
+        bool updating=args.Length==2 && args[0]=="--updated";
         using(var evt=new EventWaitHandle(false,EventResetMode.AutoReset,@"Local\KeyPulse.Show.1",out created)) {
-            if(!created){evt.Set();return;}
+            if(!created){if(!updating) evt.Set();return;}
             try {
                 var app=new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};
                 app.DispatcherUnhandledException+=(s,e)=>{e.Handled=true; MessageBox.Show(e.Exception.Message,"KeyPulse · 操作异常");};
                 using(var host=new Host(app,Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"KeyPulse"),false)) {
                     var signal=ThreadPool.RegisterWaitForSingleObject(evt,(s,t)=>host.Reveal(),null,-1,false);
-                    try{app.Run();}finally{signal.Unregister(null);}
+                    if(updating) app.Dispatcher.BeginInvoke(DispatcherPriority.ApplicationIdle,(Action)(()=>{
+                        try {Updates.Ready(args[1]);} catch {app.Shutdown();}
+                    }));
+                    try{app.Run();pending=host.PendingUpdate;}finally{signal.Unregister(null);}
                 }
-            } catch(Exception ex){MessageBox.Show(ex.Message,"KeyPulse · 运行异常",MessageBoxButton.OK,MessageBoxImage.Warning);}
+            } catch(Exception ex){Updates.Discard(pending);if(!updating) MessageBox.Show(ex.Message,"KeyPulse · 运行异常",MessageBoxButton.OK,MessageBoxImage.Warning);return;}
         }
+        if(pending!=null) Updates.Apply(exe,pending);
     }
 }
 }

@@ -61,6 +61,8 @@ internal sealed class Card : Window {
     readonly Canvas surface=new Canvas{Width=240,Height=136};
     readonly Border panel=new Border{Width=240,Height=136,CornerRadius=new CornerRadius(18),Child=null};
     readonly Trend trend=new Trend{Width=216,Height=27};
+    readonly Ellipse badge=new Ellipse{Width=7,Height=7,Fill=Paint.B("#FF453A"),Visibility=Visibility.Collapsed,IsHitTestVisible=false};
+    public void Badge(bool on) {badge.Visibility=on?Visibility.Visible:Visibility.Collapsed;}
     readonly Ellipse lamp=new Ellipse{Width=7,Height=7};
     readonly Border split=new Border{Width=1,Height=34};
     readonly TextBlock title,mouse,keys,ml,kl,from,to;
@@ -80,7 +82,7 @@ internal sealed class Card : Window {
         frame.Children.Add(panel); Content=frame; panel.Child=surface;
         panel.Effect=new DropShadowEffect{BlurRadius=11,ShadowDepth=2,Opacity=.22,Direction=270};
         Add(lamp,15,13); title=Label("今日活动",28,7,12,FontWeights.SemiBold);
-        Add(actions,149,3);
+        Add(actions,149,3); Add(badge,198,6);
         theme=Tool(0,"切换明暗",()=>{if(Toggle!=null) Toggle();});
         more=Tool(28,"菜单与设置",()=>{if(Menu!=null) Menu();});
         more.Data=Geometry.Parse("M4 9h.3 M9 9h.3 M14 9h.3");more.StrokeThickness=2.5;
